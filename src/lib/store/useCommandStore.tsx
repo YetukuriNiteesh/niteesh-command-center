@@ -211,7 +211,9 @@ export function CommandStoreProvider({ children }: { children: React.ReactNode }
       const storageKey = `${STORAGE_PREFIX}${activeUserId}`;
       let baseState: CommandCenterState = INITIAL_STATE;
       try {
-        const raw = localStorage.getItem(storageKey);
+        const raw =
+          localStorage.getItem(storageKey) ||
+          (activeUserId !== 'local-user' ? localStorage.getItem(`${STORAGE_PREFIX}local-user`) : null);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<CommandCenterState>;
           baseState = {
