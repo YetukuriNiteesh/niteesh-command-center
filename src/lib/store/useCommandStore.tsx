@@ -166,6 +166,7 @@ export function CommandStoreProvider({ children }: { children: React.ReactNode }
   const supabaseEnabled = isSupabaseConfigured();
   const supabase = useMemo(() => createClient(), []);
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirtyRef = useRef(false);
   const latestStateRef = useRef<CommandCenterState>(state);
   latestStateRef.current = state;
 
@@ -884,6 +885,7 @@ export function CommandStoreProvider({ children }: { children: React.ReactNode }
           }))
         );
 
+        dirtyRef.current = false;
         setSaveStatus('saved');
       } catch (err) {
         setSaveStatus('error');
@@ -892,6 +894,27 @@ export function CommandStoreProvider({ children }: { children: React.ReactNode }
     },
     [supabase, userId]
   );
+
+  // Auto-save every 5 seconds when there are pending changes, and flush on tab hide
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      if (dirtyRef.current) {
+        syncToSupabase(latestStateRef.current);
+      }
+    }, 5000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && dirtyRef.current) {
+        syncToSupabase(latestStateRef.current);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [syncToSupabase]);
 
   const commitState = useCallback(
     (updater: (prev: CommandCenterState) => CommandCenterState) => {
@@ -903,11 +926,12 @@ export function CommandStoreProvider({ children }: { children: React.ReactNode }
         } catch {
           // Ignore quota error
         }
+        dirtyRef.current = true;
         setSaveStatus('saving');
         if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
         syncTimeoutRef.current = setTimeout(() => {
           syncToSupabase(next);
-        }, 600);
+        }, 5000);
         return next;
       });
     },
